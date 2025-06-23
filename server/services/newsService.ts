@@ -182,6 +182,123 @@ export class NewsService {
     return currencyMap[currency] || [`${currency} currency`, `${currency} economy`];
   }
 
+  private async fetchFromRssFeeds(params: NewsSearchParams): Promise<NewsApiResponse['articles']> {
+    console.log('Fetching from RSS feeds...');
+    const articles: NewsApiResponse['articles'] = [];
+    const maxFeeds = 5;
+    
+    for (let i = 0; i < Math.min(this.rssFeeds.length, maxFeeds); i++) {
+      try {
+        const feedUrl = this.rssFeeds[i];
+        console.log(`Fetching RSS feed: ${feedUrl}`);
+        
+        const response = await fetch(feedUrl, {
+          headers: { 
+            'User-Agent': 'Mozilla/5.0 (compatible; ForexAnalyzer/1.0)',
+            'Accept': 'application/rss+xml, application/xml, text/xml'
+          },
+          timeout: 15000
+        });
+
+        if (!response.ok) {
+          console.warn(`RSS feed ${feedUrl} returned ${response.status}`);
+          continue;
+        }
+        
+        const xmlText = await response.text();
+        const feedArticles = this.parseRssFeed(xmlText, feedUrl);
+        console.log(`Parsed ${feedArticles.length} articles from ${feedUrl}`);
+        
+        articles.push(...feedArticles.slice(0, 3));
+        
+        if (articles.length >= 15) break;
+      } catch (error) {
+        console.warn(`RSS feed failed: ${this.rssFeeds[i]} - ${error}`);
+      }
+    }
+
+    console.log(`Total RSS articles collected: ${articles.length}`);
+    return articles.slice(0, params.pageSize || 20);
+  }
+
+  private parseRssFeed(xmlText: string, feedUrl: string): NewsApiResponse['articles'] {
+    const articles: NewsApiResponse['articles'] = [];
+    
+    try {
+      // Extract items using regex
+      const itemRegex = /<item[^>]*>([\s\S]*?)<\/item>/gi;
+      let match;
+      
+      while ((match = itemRegex.exec(xmlText)) !== null && articles.length < 5) {
+        const itemContent = match[1];
+        
+        const title = this.extractCData(this.extractXmlTag(itemContent, 'title'));
+        const description = this.extractCData(this.extractXmlTag(itemContent, 'description'));
+        const link = this.extractXmlTag(itemContent, 'link') || this.extractXmlTag(itemContent, 'guid');
+        const pubDate = this.extractXmlTag(itemContent, 'pubDate');
+        
+        if (title && description) {
+          articles.push({
+            source: { id: null, name: this.getSourceName(feedUrl) },
+            author: this.extractCData(this.extractXmlTag(itemContent, 'dc:creator')) || null,
+            title: this.cleanText(title),
+            description: this.cleanText(description),
+            url: link || feedUrl,
+            urlToImage: null,
+            publishedAt: pubDate ? new Date(pubDate).toISOString() : new Date().toISOString(),
+            content: this.cleanText(description)
+          });
+        }
+      }
+    } catch (error) {
+      console.warn(`RSS parsing error for ${feedUrl}:`, error);
+    }
+    
+    return articles;
+  }
+
+  private extractXmlTag(xml: string, tag: string): string {
+    const regex = new RegExp(`<${tag}[^>]*>([\\s\\S]*?)<\\/${tag}>`, 'i');
+    const match = xml.match(regex);
+    return match ? match[1].trim() : '';
+  }
+
+  private extractCData(text: string): string {
+    const cdataMatch = text.match(/<!\[CDATA\[([\s\S]*?)\]\]>/);
+    return cdataMatch ? cdataMatch[1] : text;
+  }
+
+  private cleanText(text: string): string {
+    return text
+      .replace(/<!\[CDATA\[(.*?)\]\]>/g, '$1')
+      .replace(/<[^>]*>/g, '')
+      .replace(/&amp;/g, '&')
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;/g, "'")
+      .replace(/&nbsp;/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  private getSourceName(feedUrl: string): string {
+    const sourceMap: Record<string, string> = {
+      'forexlive.com': 'ForexLive',
+      'marketwatch.com': 'MarketWatch',
+      'actionforex.com': 'ActionForex',
+      'investing.com': 'Investing.com',
+      'myfxbook.com': 'MyFxBook',
+      'feedburner.com': 'Currency Thoughts'
+    };
+    
+    for (const [domain, name] of Object.entries(sourceMap)) {
+      if (feedUrl.includes(domain)) return name;
+    }
+    
+    return 'RSS Feed';
+  }
+
   private getMockNewsData(params: NewsSearchParams): NewsApiResponse['articles'] {
     const baseArticles = [
       {
