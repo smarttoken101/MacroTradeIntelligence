@@ -115,7 +115,8 @@ async function processAnalysisWorkflow(analysisId: number) {
     broadcastStatusUpdate(analysisId, { type: 'workflow', status: 'fetching_news', message: 'Collecting news articles...' });
     
     const articles = await newsService.searchForexNews({
-      query: analysis.searchQuery,
+      query: analysis.eventCategory === 'All' ? '' : analysis.searchQuery,
+      currencyPair: analysis.currencyPair,
       timeRange: analysis.timeRange,
       sources: analysis.newsSources,
       pageSize: 20,

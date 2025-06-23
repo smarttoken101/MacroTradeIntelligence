@@ -15,10 +15,19 @@ import { useToast } from '@/hooks/use-toast';
 const searchFormSchema = z.object({
   currencyPair: z.string().min(1, 'Currency pair is required'),
   eventCategory: z.string().min(1, 'Event category is required'),
-  searchQuery: z.string().min(1, 'Search query is required'),
+  searchQuery: z.string().optional(),
   timeRange: z.string().min(1, 'Time range is required'),
   newsSources: z.string().min(1, 'News sources is required'),
   analysisDepth: z.string().min(1, 'Analysis depth is required'),
+}).refine((data) => {
+  // If event category is not "All", require search query
+  if (data.eventCategory !== 'All' && (!data.searchQuery || data.searchQuery.trim() === '')) {
+    return false;
+  }
+  return true;
+}, {
+  message: 'Search query is required for specific event categories',
+  path: ['searchQuery'],
 });
 
 type SearchFormData = z.infer<typeof searchFormSchema>;
@@ -125,14 +134,29 @@ export default function SearchForm({ onAnalysisCreated }: SearchFormProps) {
             </div>
 
             <div>
-              <Label className="block text-sm font-medium text-gray-700 mb-2">Search Query</Label>
+              <Label className="block text-sm font-medium text-gray-700 mb-2">
+                Search Query
+                {form.watch('eventCategory') === 'All' && (
+                  <span className="text-xs text-gray-500 ml-2">(Optional - AI will analyze all economic factors)</span>
+                )}
+              </Label>
               <Input 
                 {...form.register('searchQuery')}
-                placeholder="e.g., Federal Reserve interest rate decision, ECB monetary policy"
+                placeholder={
+                  form.watch('eventCategory') === 'All' 
+                    ? "Leave empty for comprehensive analysis of all economic factors"
+                    : "e.g., Federal Reserve interest rate decision, ECB monetary policy"
+                }
                 className="w-full"
+                disabled={form.watch('eventCategory') === 'All'}
               />
               {form.formState.errors.searchQuery && (
                 <p className="text-sm text-error mt-1">{form.formState.errors.searchQuery.message}</p>
+              )}
+              {form.watch('eventCategory') === 'All' && (
+                <p className="text-xs text-blue-600 mt-1">
+                  AI agents will automatically research central bank policies, GDP, inflation, employment data, and other key economic indicators for {form.watch('currencyPair')}
+                </p>
               )}
             </div>
 

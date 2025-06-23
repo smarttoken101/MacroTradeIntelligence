@@ -14,7 +14,8 @@ interface NewsApiResponse {
 }
 
 interface NewsSearchParams {
-  query: string;
+  query?: string;
+  currencyPair?: string;
   timeRange: string;
   sources?: string;
   pageSize?: number;
@@ -38,14 +39,15 @@ export class NewsService {
       return this.getMockNewsData(params);
     }
 
-    const { query, timeRange, sources, pageSize = 20 } = params;
+    const { query, currencyPair, timeRange, sources, pageSize = 20 } = params;
     
-    // Build the search query with forex-specific terms
+    // Auto-generate comprehensive search query when none provided
     let forexQuery = query;
-    if (query === 'All') {
-      forexQuery = 'GDP OR "interest rate" OR unemployment OR inflation OR "trade balance" OR "central bank" OR "monetary policy" OR "employment data"';
+    if (!query || query.trim() === '') {
+      forexQuery = this.generateComprehensiveQuery(currencyPair || 'EUR/USD');
+    } else {
+      forexQuery += ' AND (forex OR currency OR "foreign exchange" OR "central bank" OR "interest rate")';
     }
-    forexQuery += ' AND (forex OR currency OR "foreign exchange" OR "central bank" OR "interest rate")';
     
     // Convert timeRange to from date
     const fromDate = this.getFromDate(timeRange);
@@ -119,6 +121,44 @@ export class NewsService {
     }
 
     return fromDate.toISOString().split('T')[0];
+  }
+
+  private generateComprehensiveQuery(currencyPair: string): string {
+    const [baseCurrency, quoteCurrency] = currencyPair.split('/');
+    
+    // Generate comprehensive search terms based on currency pair
+    const baseTerms = this.getCurrencyTerms(baseCurrency);
+    const quoteTerms = this.getCurrencyTerms(quoteCurrency);
+    
+    const economicFactors = [
+      'interest rates', 'inflation', 'GDP', 'employment', 'unemployment',
+      'monetary policy', 'central bank', 'economic data', 'trade balance',
+      'retail sales', 'consumer confidence', 'manufacturing', 'PMI'
+    ];
+    
+    // Combine currency-specific terms with economic factors
+    const searchTerms = [
+      ...baseTerms.slice(0, 2), // Top 2 base currency terms
+      ...quoteTerms.slice(0, 2), // Top 2 quote currency terms  
+      ...economicFactors.slice(0, 6) // Top 6 economic factors
+    ];
+    
+    return searchTerms.join(' OR ');
+  }
+
+  private getCurrencyTerms(currency: string): string[] {
+    const currencyMap: Record<string, string[]> = {
+      'USD': ['Federal Reserve', 'Fed', 'US dollar', 'United States', 'Jerome Powell', 'FOMC', 'US economy'],
+      'EUR': ['European Central Bank', 'ECB', 'euro', 'eurozone', 'Christine Lagarde', 'EU economy'],
+      'GBP': ['Bank of England', 'BoE', 'pound sterling', 'UK', 'British pound', 'Andrew Bailey'],
+      'JPY': ['Bank of Japan', 'BoJ', 'yen', 'Japan', 'Japanese economy', 'Kazuo Ueda'],
+      'CHF': ['Swiss National Bank', 'SNB', 'Swiss franc', 'Switzerland', 'Swiss economy'],
+      'AUD': ['Reserve Bank of Australia', 'RBA', 'Australian dollar', 'Australia', 'Michele Bullock'],
+      'CAD': ['Bank of Canada', 'BoC', 'Canadian dollar', 'Canada', 'Tiff Macklem'],
+      'NZD': ['Reserve Bank of New Zealand', 'RBNZ', 'New Zealand dollar', 'Adrian Orr']
+    };
+    
+    return currencyMap[currency] || [`${currency} currency`, `${currency} economy`];
   }
 
   private getMockNewsData(params: NewsSearchParams): NewsApiResponse['articles'] {
