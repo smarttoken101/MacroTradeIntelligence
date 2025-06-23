@@ -90,7 +90,7 @@ export default function Dashboard() {
           <div className="p-6">
             <nav className="space-y-2">
               <button
-                onClick={() => setShowNewAnalysis(true)}
+                onClick={handleNewAnalysis}
                 className={`flex items-center w-full px-3 py-2 rounded-lg ${
                   showNewAnalysis ? 'text-primary bg-blue-50' : 'text-gray-600 hover:bg-gray-50'
                 }`}
@@ -98,18 +98,37 @@ export default function Dashboard() {
                 <Search className="mr-3 h-4 w-4" />
                 News Search
               </button>
-              <a href="#" className="flex items-center px-3 py-2 text-gray-600 hover:bg-gray-50 rounded-lg">
+              <button 
+                onClick={() => {
+                  if (currentAnalysisId) {
+                    setActiveTab('bullish');
+                    setShowNewAnalysis(false);
+                  }
+                }}
+                className="flex items-center w-full px-3 py-2 text-gray-600 hover:bg-gray-50 rounded-lg"
+              >
                 <Bot className="mr-3 h-4 w-4" />
                 Agent Workflow
-              </a>
-              <a href="#" className="flex items-center px-3 py-2 text-gray-600 hover:bg-gray-50 rounded-lg">
+              </button>
+              <button 
+                onClick={() => {
+                  if (currentAnalysisId) {
+                    setActiveTab('trader');
+                    setShowNewAnalysis(false);
+                  }
+                }}
+                className="flex items-center w-full px-3 py-2 text-gray-600 hover:bg-gray-50 rounded-lg"
+              >
                 <FileText className="mr-3 h-4 w-4" />
                 Reports
-              </a>
-              <a href="#" className="flex items-center px-3 py-2 text-gray-600 hover:bg-gray-50 rounded-lg">
+              </button>
+              <button 
+                onClick={() => setShowNewAnalysis(false)}
+                className="flex items-center w-full px-3 py-2 text-gray-600 hover:bg-gray-50 rounded-lg"
+              >
                 <History className="mr-3 h-4 w-4" />
                 History
-              </a>
+              </button>
             </nav>
 
             {/* Recent Analyses */}
@@ -126,7 +145,9 @@ export default function Dashboard() {
                       }`}
                     >
                       <div className="font-medium">{analysis.currencyPair}</div>
-                      <div className="text-gray-500 truncate">{analysis.searchQuery}</div>
+                      <div className="text-gray-500 truncate">
+                        {analysis.searchQuery || analysis.eventCategory}
+                      </div>
                     </button>
                   ))}
                 </div>
