@@ -18,11 +18,14 @@ export default function Dashboard() {
   useEffect(() => {
     const match = location.match(/\/analysis\/(\d+)/);
     if (match) {
-      setCurrentAnalysisId(parseInt(match[1]));
+      const analysisId = parseInt(match[1]);
+      setCurrentAnalysisId(analysisId);
       setShowNewAnalysis(false);
+      console.log('URL changed, setting analysis ID:', analysisId);
     } else {
       setCurrentAnalysisId(null);
       setShowNewAnalysis(true);
+      console.log('URL changed, showing new analysis form');
     }
   }, [location]);
 
@@ -37,6 +40,14 @@ export default function Dashboard() {
     refetchInterval: currentAnalysisId ? 5000 : false, // Poll every 5 seconds for active analysis
   });
 
+  console.log('Dashboard state:', { 
+    currentAnalysisId, 
+    showNewAnalysis, 
+    isLoading, 
+    hasCurrentAnalysis: !!currentAnalysis?.data,
+    analysisStatus: currentAnalysis?.data?.analysis?.status 
+  });
+
   const handleNewAnalysis = () => {
     setShowNewAnalysis(true);
     setCurrentAnalysisId(null);
@@ -46,10 +57,14 @@ export default function Dashboard() {
   const handleAnalysisCreated = (analysisId: number) => {
     setCurrentAnalysisId(analysisId);
     setShowNewAnalysis(false);
+    setActiveTab('news');
     navigate(`/analysis/${analysisId}`);
   };
 
   const handleSelectAnalysis = (analysisId: number) => {
+    setCurrentAnalysisId(analysisId);
+    setShowNewAnalysis(false);
+    setActiveTab('news');
     navigate(`/analysis/${analysisId}`);
   };
 
@@ -166,18 +181,26 @@ export default function Dashboard() {
           <div className="max-w-6xl mx-auto p-6">
             {showNewAnalysis ? (
               <SearchForm onAnalysisCreated={handleAnalysisCreated} />
-            ) : currentAnalysisId ? (
+            ) : currentAnalysisId && currentAnalysis?.data ? (
               <div className="space-y-8">
                 <WorkflowProgress 
-                  analysis={currentAnalysis?.data?.analysis}
-                  agentStatuses={currentAnalysis?.data?.agentStatuses || []}
+                  analysis={currentAnalysis.data.analysis}
+                  agentStatuses={currentAnalysis.data.agentStatuses || []}
                 />
                 <ResultsTabs 
-                  analysisResult={currentAnalysis?.data}
+                  analysisResult={currentAnalysis.data}
                   isLoading={isLoading}
                   activeTab={activeTab}
                   onTabChange={setActiveTab}
                 />
+              </div>
+            ) : currentAnalysisId ? (
+              <div className="text-center py-12">
+                <div className="animate-pulse">
+                  <div className="h-4 bg-gray-200 rounded w-3/4 mx-auto mb-4"></div>
+                  <div className="h-4 bg-gray-200 rounded w-1/2 mx-auto"></div>
+                </div>
+                <p className="mt-4 text-sm text-gray-500">Loading analysis results...</p>
               </div>
             ) : (
               <div className="text-center py-12">
