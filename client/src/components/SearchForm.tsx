@@ -93,23 +93,34 @@ export default function SearchForm({ onAnalysisCreated }: SearchFormProps) {
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
-                <Label className="block text-sm font-medium text-gray-700 mb-2">Currency Pair</Label>
-                <Select 
-                  value={form.watch('currencyPair')} 
-                  onValueChange={(value) => form.setValue('currencyPair', value)}
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="EUR/USD">EUR/USD</SelectItem>
-                    <SelectItem value="GBP/USD">GBP/USD</SelectItem>
-                    <SelectItem value="USD/JPY">USD/JPY</SelectItem>
-                    <SelectItem value="USD/CHF">USD/CHF</SelectItem>
-                    <SelectItem value="AUD/USD">AUD/USD</SelectItem>
-                    <SelectItem value="USD/CAD">USD/CAD</SelectItem>
-                  </SelectContent>
-                </Select>
+                <Label className="block text-sm font-medium text-gray-700 mb-2">Asset / Currency Pair</Label>
+                <div className="relative">
+                  <input
+                    type="text"
+                    placeholder="Type any asset: EUR/USD, Gold, Oil, BTC, AAPL..."
+                    value={form.watch('currencyPair')}
+                    onChange={(e) => form.setValue('currencyPair', e.target.value)}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                    list="asset-suggestions"
+                  />
+                  <datalist id="asset-suggestions">
+                    <option value="EUR/USD">EUR/USD - Euro vs US Dollar</option>
+                    <option value="GBP/USD">GBP/USD - British Pound vs US Dollar</option>
+                    <option value="USD/JPY">USD/JPY - US Dollar vs Japanese Yen</option>
+                    <option value="USD/CHF">USD/CHF - US Dollar vs Swiss Franc</option>
+                    <option value="AUD/USD">AUD/USD - Australian Dollar vs US Dollar</option>
+                    <option value="USD/CAD">USD/CAD - US Dollar vs Canadian Dollar</option>
+                    <option value="Gold">Gold - Precious Metal</option>
+                    <option value="Silver">Silver - Precious Metal</option>
+                    <option value="Oil">Oil - Crude Oil</option>
+                    <option value="BTC">BTC - Bitcoin</option>
+                    <option value="ETH">ETH - Ethereum</option>
+                    <option value="SPY">SPY - S&P 500 ETF</option>
+                    <option value="AAPL">AAPL - Apple Inc.</option>
+                    <option value="TSLA">TSLA - Tesla Inc.</option>
+                    <option value="NVDA">NVDA - NVIDIA Corp.</option>
+                  </datalist>
+                </div>
               </div>
               <div>
                 <Label className="block text-sm font-medium text-gray-700 mb-2">Event Category</Label>

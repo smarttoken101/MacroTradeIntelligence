@@ -144,27 +144,29 @@ export class NewsService {
     return fromDate.toISOString().split('T')[0];
   }
 
-  private generateComprehensiveQuery(currencyPair: string): string {
-    const [baseCurrency, quoteCurrency] = currencyPair.split('/');
+  private generateComprehensiveQuery(asset: string): string {
+    // Handle currency pairs
+    if (asset.includes('/')) {
+      const [baseCurrency, quoteCurrency] = asset.split('/');
+      const baseTerms = this.getCurrencyTerms(baseCurrency);
+      const quoteTerms = this.getCurrencyTerms(quoteCurrency);
+      
+      const economicFactors = [
+        'interest rates', 'inflation', 'GDP', 'employment', 'unemployment',
+        'monetary policy', 'central bank', 'economic data', 'trade balance'
+      ];
+      
+      const searchTerms = [
+        ...baseTerms.slice(0, 2),
+        ...quoteTerms.slice(0, 2),
+        ...economicFactors.slice(0, 4)
+      ];
+      
+      return searchTerms.join(' OR ');
+    }
     
-    // Generate comprehensive search terms based on currency pair
-    const baseTerms = this.getCurrencyTerms(baseCurrency);
-    const quoteTerms = this.getCurrencyTerms(quoteCurrency);
-    
-    const economicFactors = [
-      'interest rates', 'inflation', 'GDP', 'employment', 'unemployment',
-      'monetary policy', 'central bank', 'economic data', 'trade balance',
-      'retail sales', 'consumer confidence', 'manufacturing', 'PMI'
-    ];
-    
-    // Combine currency-specific terms with economic factors
-    const searchTerms = [
-      ...baseTerms.slice(0, 2), // Top 2 base currency terms
-      ...quoteTerms.slice(0, 2), // Top 2 quote currency terms  
-      ...economicFactors.slice(0, 6) // Top 6 economic factors
-    ];
-    
-    return searchTerms.join(' OR ');
+    // Handle commodities, crypto, and stocks
+    return this.getAssetTerms(asset.toUpperCase()).join(' OR ');
   }
 
   private getCurrencyTerms(currency: string): string[] {
@@ -180,6 +182,60 @@ export class NewsService {
     };
     
     return currencyMap[currency] || [`${currency} currency`, `${currency} economy`];
+  }
+
+  private getAssetTerms(asset: string): string[] {
+    const assetMap: Record<string, string[]> = {
+      // Precious Metals
+      'GOLD': ['gold price', 'gold market', 'precious metals', 'gold futures', 'gold mining', 'inflation hedge'],
+      'SILVER': ['silver price', 'silver market', 'precious metals', 'silver futures', 'industrial silver'],
+      'PLATINUM': ['platinum price', 'platinum market', 'automotive industry', 'platinum mining'],
+      
+      // Energy
+      'OIL': ['oil price', 'crude oil', 'petroleum', 'OPEC', 'energy market', 'oil production', 'oil demand'],
+      'BRENT': ['Brent crude', 'oil price', 'petroleum', 'energy market', 'oil futures'],
+      'WTI': ['WTI crude', 'oil price', 'petroleum', 'energy market', 'oil futures'],
+      'GAS': ['natural gas', 'gas price', 'energy market', 'gas futures', 'LNG'],
+      
+      // Cryptocurrencies
+      'BTC': ['Bitcoin', 'BTC', 'cryptocurrency', 'digital currency', 'crypto market', 'blockchain'],
+      'BITCOIN': ['Bitcoin', 'BTC', 'cryptocurrency', 'digital currency', 'crypto market', 'blockchain'],
+      'ETH': ['Ethereum', 'ETH', 'cryptocurrency', 'smart contracts', 'DeFi', 'crypto market'],
+      'ETHEREUM': ['Ethereum', 'ETH', 'cryptocurrency', 'smart contracts', 'DeFi', 'crypto market'],
+      
+      // Major Stocks
+      'AAPL': ['Apple', 'AAPL', 'iPhone', 'tech stocks', 'technology', 'Tim Cook'],
+      'TSLA': ['Tesla', 'TSLA', 'electric vehicles', 'EV', 'Elon Musk', 'automotive'],
+      'NVDA': ['NVIDIA', 'NVDA', 'semiconductors', 'AI chips', 'graphics cards', 'tech stocks'],
+      'MSFT': ['Microsoft', 'MSFT', 'cloud computing', 'Azure', 'tech stocks', 'software'],
+      'GOOGL': ['Google', 'Alphabet', 'GOOGL', 'tech stocks', 'advertising', 'search engine'],
+      'AMZN': ['Amazon', 'AMZN', 'e-commerce', 'AWS', 'cloud computing', 'retail'],
+      
+      // Market Indices
+      'SPY': ['S&P 500', 'SPY', 'US stocks', 'stock market', 'equity market', 'market index'],
+      'QQQ': ['NASDAQ', 'QQQ', 'tech stocks', 'technology index', 'growth stocks'],
+      'DIA': ['Dow Jones', 'DIA', 'industrial average', 'blue chip stocks', 'US market'],
+      
+      // Agriculture
+      'WHEAT': ['wheat price', 'grain market', 'agriculture', 'food prices', 'farming'],
+      'CORN': ['corn price', 'grain market', 'agriculture', 'biofuel', 'farming'],
+      'SOYBEANS': ['soybean price', 'agriculture', 'grain market', 'China trade', 'farming']
+    };
+
+    // Return specific terms or generate generic ones
+    if (assetMap[asset]) {
+      return assetMap[asset];
+    }
+
+    // Generate generic terms for unknown assets
+    return [
+      `${asset} price`,
+      `${asset} market`,
+      `${asset} news`,
+      `${asset} analysis`,
+      `${asset} forecast`,
+      `${asset} trading`
+    ];
   }
 
   private async fetchFromRssFeeds(params: NewsSearchParams): Promise<NewsApiResponse['articles']> {
