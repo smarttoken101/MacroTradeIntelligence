@@ -21,11 +21,11 @@ export default function Dashboard() {
       const analysisId = parseInt(match[1]);
       setCurrentAnalysisId(analysisId);
       setShowNewAnalysis(false);
-      console.log('URL changed, setting analysis ID:', analysisId);
+      // console.log('URL changed, setting analysis ID:', analysisId);
     } else {
       setCurrentAnalysisId(null);
       setShowNewAnalysis(true);
-      console.log('URL changed, showing new analysis form');
+      // console.log('URL changed, showing new analysis form');
     }
   }, [location]);
 
@@ -34,19 +34,16 @@ export default function Dashboard() {
     enabled: true,
   });
 
-  const { data: currentAnalysis, isLoading } = useQuery({
-    queryKey: ['/api/analysis', currentAnalysisId],
+  const { data: currentAnalysis, isLoading, error } = useQuery({
+    queryKey: [`/api/analysis/${currentAnalysisId}`],
     enabled: !!currentAnalysisId,
     refetchInterval: currentAnalysisId ? 5000 : false, // Poll every 5 seconds for active analysis
+    retry: 3,
+    retryDelay: 1000,
   });
 
-  console.log('Dashboard state:', { 
-    currentAnalysisId, 
-    showNewAnalysis, 
-    isLoading, 
-    hasCurrentAnalysis: !!currentAnalysis?.data,
-    analysisStatus: currentAnalysis?.data?.analysis?.status 
-  });
+  // Remove debug logging
+  // console.log('Dashboard state:', { currentAnalysisId, showNewAnalysis, isLoading, hasCurrentAnalysis: !!currentAnalysis?.data });
 
   const handleNewAnalysis = () => {
     setShowNewAnalysis(true);
