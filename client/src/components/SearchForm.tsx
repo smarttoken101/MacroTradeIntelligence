@@ -189,6 +189,7 @@ export default function SearchForm({ onAnalysisCreated }: SearchFormProps) {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="All Sources">All Sources</SelectItem>
+                    <SelectItem value="RSS Feeds">Forex RSS Feeds</SelectItem>
                     <SelectItem value="Reuters">Reuters</SelectItem>
                     <SelectItem value="Bloomberg">Bloomberg</SelectItem>
                     <SelectItem value="Financial Times">Financial Times</SelectItem>

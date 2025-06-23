@@ -24,9 +24,18 @@ interface NewsSearchParams {
 export class NewsService {
   private apiKey: string;
   private baseUrl = 'https://newsapi.org/v2';
+  private rssFeeds: string[] = [
+    'https://www.forexlive.com/feed/news',
+    'https://www.marketwatch.com/rss/realtimeheadlines',
+    'https://www.actionforex.com/feed/',
+    'https://www.investing.com/rss/news_301.rss',
+    'https://feeds.feedburner.com/CurrencyThoughts',
+    'https://www.investing.com/rss/news_14.rss',
+    'https://www.myfxbook.com/rss/latest-forex-news',
+    'https://www.forexlive.com/feed/centralbank'
+  ];
 
   constructor() {
-    // Check for actual News API key (not Gemini key)
     this.apiKey = process.env.NEWS_API_KEY || '';
     if (!this.apiKey || this.apiKey.startsWith('AIza')) {
       console.log('Valid News API key not configured - using demonstration data');
@@ -35,6 +44,18 @@ export class NewsService {
   }
 
   async searchForexNews(params: NewsSearchParams): Promise<NewsApiResponse['articles']> {
+    // Try RSS feeds for comprehensive forex coverage
+    if (params.sources === 'RSS Feeds' || params.sources === 'All Sources') {
+      try {
+        const rssArticles = await this.fetchFromRssFeeds(params);
+        if (rssArticles.length > 0) {
+          return rssArticles;
+        }
+      } catch (error) {
+        console.warn('RSS feeds failed:', error);
+      }
+    }
+
     if (!this.apiKey) {
       return this.getMockNewsData(params);
     }
