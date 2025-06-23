@@ -112,6 +112,7 @@ export default function SearchForm({ onAnalysisCreated }: SearchFormProps) {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
+                    <SelectItem value="All">All (Comprehensive Analysis)</SelectItem>
                     <SelectItem value="Central Bank Policy">Central Bank Policy</SelectItem>
                     <SelectItem value="Employment Data">Employment Data</SelectItem>
                     <SelectItem value="Inflation Reports">Inflation Reports</SelectItem>

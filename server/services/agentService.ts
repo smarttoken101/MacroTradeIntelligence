@@ -1,4 +1,4 @@
-import { openaiService } from './openai';
+import { GoogleGenerativeAI } from "@google/generative-ai";
 import { storage } from '../storage';
 import type { NewsArticle, Analysis } from '@shared/schema';
 
@@ -9,6 +9,12 @@ interface AgentPromptTemplate {
 }
 
 export class AgentService {
+  private geminiAI: GoogleGenerativeAI;
+
+  constructor() {
+    this.geminiAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || '');
+  }
+
   private templates: Record<string, AgentPromptTemplate> = {
     bullish: {
       systemPrompt: `You are a BullishResearcher specializing in forex market analysis. Your mission is to build the strongest evidence-based BUY thesis for the target currency pair.
@@ -326,18 +332,19 @@ Provide your final trading recommendation following the required JSON format.`,
       userPrompt = userPrompt.replace(new RegExp(`{${key}}`, 'g'), value);
     });
 
-    const response = await openaiService.chat.completions.create({
-      model: "gpt-4o", // the newest OpenAI model is "gpt-4o" which was released May 13, 2024. do not change this unless explicitly requested by the user
-      messages: [
-        { role: "system", content: template.systemPrompt },
-        { role: "user", content: userPrompt }
-      ],
-      response_format: { type: "json_object" },
-      max_tokens: template.maxTokens,
-      temperature: 0.7,
+    const model = this.geminiAI.getGenerativeModel({
+      model: "gemini-1.5-pro",
+      systemInstruction: template.systemPrompt,
+      generationConfig: {
+        responseMimeType: "application/json",
+        maxOutputTokens: template.maxTokens,
+        temperature: 0.7,
+      },
     });
 
-    const content = response.choices[0]?.message?.content;
+    const response = await model.generateContent(userPrompt);
+    
+    const content = response.response.text();
     if (!content) {
       throw new Error(`No response from ${agentType} agent`);
     }
