@@ -1,11 +1,18 @@
-import { 
-  users, analyses, reports, newsArticles, agentStatuses,
-  type User, type InsertUser,
-  type Analysis, type InsertAnalysis,
-  type Report, type InsertReport,
-  type NewsArticle, type InsertNewsArticle,
-  type AgentStatus, type InsertAgentStatus
-} from "@shared/schema";
+import type { 
+  User, 
+  InsertUser, 
+  Analysis, 
+  InsertAnalysis, 
+  Report, 
+  InsertReport, 
+  NewsArticle, 
+  InsertNewsArticle, 
+  AgentStatus, 
+  InsertAgentStatus 
+} from '@shared/schema';
+import { users, analyses, reports, newsArticles, agentStatuses } from '@shared/schema';
+import { db } from './db';
+import { eq, desc, and } from 'drizzle-orm';
 
 export interface IStorage {
   // User methods
@@ -34,154 +41,127 @@ export interface IStorage {
   getAgentStatusesByAnalysisId(analysisId: number): Promise<AgentStatus[]>;
 }
 
-export class MemStorage implements IStorage {
-  private users: Map<number, User>;
-  private analyses: Map<number, Analysis>;
-  private reports: Map<number, Report>;
-  private newsArticles: Map<number, NewsArticle>;
-  private agentStatuses: Map<number, AgentStatus>;
-  private currentUserId: number;
-  private currentAnalysisId: number;
-  private currentReportId: number;
-  private currentNewsArticleId: number;
-  private currentAgentStatusId: number;
-
-  constructor() {
-    this.users = new Map();
-    this.analyses = new Map();
-    this.reports = new Map();
-    this.newsArticles = new Map();
-    this.agentStatuses = new Map();
-    this.currentUserId = 1;
-    this.currentAnalysisId = 1;
-    this.currentReportId = 1;
-    this.currentNewsArticleId = 1;
-    this.currentAgentStatusId = 1;
-  }
-
+export class DatabaseStorage implements IStorage {
   async getUser(id: number): Promise<User | undefined> {
-    return this.users.get(id);
+    const [user] = await db.select().from(users).where(eq(users.id, id));
+    return user || undefined;
   }
 
   async getUserByUsername(username: string): Promise<User | undefined> {
-    return Array.from(this.users.values()).find(user => user.username === username);
+    const [user] = await db.select().from(users).where(eq(users.username, username));
+    return user || undefined;
   }
 
   async createUser(insertUser: InsertUser): Promise<User> {
-    const id = this.currentUserId++;
-    const user: User = { ...insertUser, id };
-    this.users.set(id, user);
+    const [user] = await db
+      .insert(users)
+      .values(insertUser)
+      .returning();
     return user;
   }
 
   async createAnalysis(insertAnalysis: InsertAnalysis): Promise<Analysis> {
-    const id = this.currentAnalysisId++;
-    const analysis: Analysis = {
-      ...insertAnalysis,
-      id,
-      status: "pending",
-      createdAt: new Date(),
-      completedAt: null,
-    };
-    this.analyses.set(id, analysis);
+    const [analysis] = await db
+      .insert(analyses)
+      .values({
+        ...insertAnalysis,
+        status: 'pending',
+        createdAt: new Date(),
+        completedAt: null,
+      })
+      .returning();
     return analysis;
   }
 
   async getAnalysis(id: number): Promise<Analysis | undefined> {
-    return this.analyses.get(id);
+    const [analysis] = await db.select().from(analyses).where(eq(analyses.id, id));
+    return analysis || undefined;
   }
 
   async getAllAnalyses(): Promise<Analysis[]> {
-    return Array.from(this.analyses.values()).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+    return await db.select().from(analyses).orderBy(desc(analyses.createdAt));
   }
 
   async updateAnalysisStatus(id: number, status: string, completedAt?: Date): Promise<void> {
-    const analysis = this.analyses.get(id);
-    if (analysis) {
-      analysis.status = status;
-      if (completedAt) {
-        analysis.completedAt = completedAt;
-      }
-      this.analyses.set(id, analysis);
-    }
+    await db
+      .update(analyses)
+      .set({ 
+        status, 
+        completedAt: completedAt || null 
+      })
+      .where(eq(analyses.id, id));
   }
 
   async createReport(insertReport: InsertReport): Promise<Report> {
-    const id = this.currentReportId++;
-    const report: Report = {
-      ...insertReport,
-      id,
-      metadata: insertReport.metadata || null,
-      createdAt: new Date(),
-    };
-    this.reports.set(id, report);
+    const [report] = await db
+      .insert(reports)
+      .values({
+        ...insertReport,
+        createdAt: new Date(),
+      })
+      .returning();
     return report;
   }
 
   async getReportsByAnalysisId(analysisId: number): Promise<Report[]> {
-    return Array.from(this.reports.values()).filter(report => report.analysisId === analysisId);
+    return await db.select().from(reports).where(eq(reports.analysisId, analysisId));
   }
 
   async getReportByAnalysisAndAgent(analysisId: number, agentType: string): Promise<Report | undefined> {
-    return Array.from(this.reports.values()).find(
-      report => report.analysisId === analysisId && report.agentType === agentType
-    );
+    const [report] = await db
+      .select()
+      .from(reports)
+      .where(and(
+        eq(reports.analysisId, analysisId),
+        eq(reports.agentType, agentType)
+      ));
+    return report || undefined;
   }
 
   async createNewsArticle(insertArticle: InsertNewsArticle): Promise<NewsArticle> {
-    const id = this.currentNewsArticleId++;
-    const article: NewsArticle = {
-      ...insertArticle,
-      id,
-      sentiment: insertArticle.sentiment || null,
-      impact: insertArticle.impact || null,
-    };
-    this.newsArticles.set(id, article);
+    const [article] = await db
+      .insert(newsArticles)
+      .values({
+        ...insertArticle,
+        publishedAt: insertArticle.publishedAt || new Date(),
+      })
+      .returning();
     return article;
   }
 
   async getNewsArticlesByAnalysisId(analysisId: number): Promise<NewsArticle[]> {
-    return Array.from(this.newsArticles.values()).filter(article => article.analysisId === analysisId);
+    return await db.select().from(newsArticles).where(eq(newsArticles.analysisId, analysisId));
   }
 
   async createAgentStatus(insertStatus: InsertAgentStatus): Promise<AgentStatus> {
-    const id = this.currentAgentStatusId++;
-    const status: AgentStatus = {
-      ...insertStatus,
-      id,
-      progress: insertStatus.progress || null,
-      message: insertStatus.message || null,
-      updatedAt: new Date(),
-    };
-    this.agentStatuses.set(id, status);
+    const [status] = await db
+      .insert(agentStatuses)
+      .values({
+        ...insertStatus,
+        updatedAt: new Date(),
+      })
+      .returning();
     return status;
   }
 
   async updateAgentStatus(analysisId: number, agentType: string, status: string, progress?: number, message?: string): Promise<void> {
-    const existingStatus = Array.from(this.agentStatuses.values()).find(
-      s => s.analysisId === analysisId && s.agentType === agentType
-    );
-
-    if (existingStatus) {
-      existingStatus.status = status;
-      if (progress !== undefined) existingStatus.progress = progress;
-      if (message !== undefined) existingStatus.message = message;
-      existingStatus.updatedAt = new Date();
-      this.agentStatuses.set(existingStatus.id, existingStatus);
-    } else {
-      await this.createAgentStatus({
-        analysisId,
-        agentType,
+    await db
+      .update(agentStatuses)
+      .set({
         status,
-        progress: progress || 0,
+        progress: progress || null,
         message: message || null,
-      });
-    }
+        updatedAt: new Date(),
+      })
+      .where(and(
+        eq(agentStatuses.analysisId, analysisId),
+        eq(agentStatuses.agentType, agentType)
+      ));
   }
 
   async getAgentStatusesByAnalysisId(analysisId: number): Promise<AgentStatus[]> {
-    return Array.from(this.agentStatuses.values()).filter(status => status.analysisId === analysisId);
+    return await db.select().from(agentStatuses).where(eq(agentStatuses.analysisId, analysisId));
   }
 }
 
-export const storage = new MemStorage();
+export const storage = new DatabaseStorage();
