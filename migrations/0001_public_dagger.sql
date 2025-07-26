@@ -1,0 +1,1 @@
+ALTER TABLE "news_articles" ADD CONSTRAINT "news_articles_url_unique" UNIQUE("url");

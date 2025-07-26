@@ -2,14 +2,10 @@ import { pgTable, text, serial, integer, boolean, timestamp, jsonb } from "drizz
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
-export const users = pgTable("users", {
-  id: serial("id").primaryKey(),
-  username: text("username").notNull().unique(),
-  password: text("password").notNull(),
-});
-
 export const analyses = pgTable("analyses", {
   id: serial("id").primaryKey(),
+  userId: text("user_id").notNull(),
+  isSaved: boolean("is_saved").default(false).notNull(),
   currencyPair: text("currency_pair").notNull(),
   eventCategory: text("event_category").notNull(),
   searchQuery: text("search_query").notNull(),
@@ -32,12 +28,12 @@ export const reports = pgTable("reports", {
 
 export const newsArticles = pgTable("news_articles", {
   id: serial("id").primaryKey(),
-  analysisId: integer("analysis_id").references(() => analyses.id).notNull(),
+  analysisId: integer("analysis_id").references(() => analyses.id),
   title: text("title").notNull(),
   content: text("content").notNull(),
   source: text("source").notNull(),
   publishedAt: timestamp("published_at").notNull(),
-  url: text("url").notNull(),
+  url: text("url").notNull().unique(),
   sentiment: text("sentiment"), // bullish, bearish, neutral
   impact: text("impact"), // high, medium, low
 });
@@ -52,6 +48,15 @@ export const agentStatuses = pgTable("agent_statuses", {
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
 
+export const users = pgTable("users", {
+  id: serial("id").primaryKey(),
+  username: text("username").notNull().unique(),
+  password: text("password").notNull(),
+  email: text("email").notNull().unique(),
+  isVerified: boolean("is_verified").default(false).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
 export const insertAnalysisSchema = createInsertSchema(analyses).pick({
   currencyPair: true,
   eventCategory: true,
@@ -59,6 +64,7 @@ export const insertAnalysisSchema = createInsertSchema(analyses).pick({
   timeRange: true,
   newsSources: true,
   analysisDepth: true,
+  userId: true,
 });
 
 export const insertReportSchema = createInsertSchema(reports).pick({
@@ -95,10 +101,3 @@ export type InsertNewsArticle = z.infer<typeof insertNewsArticleSchema>;
 export type NewsArticle = typeof newsArticles.$inferSelect;
 export type InsertAgentStatus = z.infer<typeof insertAgentStatusSchema>;
 export type AgentStatus = typeof agentStatuses.$inferSelect;
-export type InsertUser = z.infer<typeof insertUserSchema>;
-export type User = typeof users.$inferSelect;
-
-export const insertUserSchema = createInsertSchema(users).pick({
-  username: true,
-  password: true,
-});

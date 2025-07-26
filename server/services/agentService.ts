@@ -1,6 +1,7 @@
-import { GoogleGenerativeAI } from "@google/generative-ai";
+import { OpenAI } from "openai";
 import { storage } from '../storage';
 import type { NewsArticle, Analysis } from '@shared/schema';
+import { newsService } from './newsService';
 
 interface AgentPromptTemplate {
   systemPrompt: string;
@@ -9,10 +10,12 @@ interface AgentPromptTemplate {
 }
 
 export class AgentService {
-  private geminiAI: GoogleGenerativeAI;
+  private openai: OpenAI;
 
   constructor() {
-    this.geminiAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || '');
+    this.openai = new OpenAI({
+      apiKey: process.env.OPENAI_API_KEY,
+    });
   }
 
   private templates: Record<string, AgentPromptTemplate> = {
@@ -181,33 +184,56 @@ Provide your final trading recommendation following the required JSON format.`,
   };
 
   async processBullishAnalysis(analysisId: number): Promise<void> {
+    console.log(`[Bullish Analysis] Starting for analysisId: ${analysisId}`);
     await this.updateAgentStatus(analysisId, 'bullish', 'processing', 10);
 
     try {
+      console.log(`[Bullish Analysis] Fetching analysis ${analysisId} from storage.`);
       const analysis = await storage.getAnalysis(analysisId);
       if (!analysis) throw new Error('Analysis not found');
+      console.log(`[Bullish Analysis] Analysis found: ${analysis.currencyPair}`);
 
-      const newsArticles = await storage.getNewsArticlesByAnalysisId(analysisId);
+      console.log(`[Bullish Analysis] Fetching news articles for analysisId: ${analysisId}`);
+      const newsArticles = await newsService.searchForexNews({
+        currencyPair: analysis.currencyPair,
+        query: analysis.searchQuery,
+        timeRange: analysis.timeRange,
+        sources: analysis.newsSources,
+        pageSize: 10,
+      });
+
+      // Associate news articles with the analysis
+      for (const article of newsArticles) {
+        await storage.updateNewsArticle(article.id, { analysisId });
+      }
+
       const formattedNews = this.formatNewsForPrompt(newsArticles);
+      console.log(`[Bullish Analysis] Formatted ${newsArticles.length} news articles.`);
 
       await this.updateAgentStatus(analysisId, 'bullish', 'processing', 50, 'Analyzing bullish factors...');
 
+      console.log(`[Bullish Analysis] Calling AI agent for bullish analysis.`);
       const content = await this.callAgent('bullish', {
         currencyPair: analysis.currencyPair,
         searchQuery: analysis.searchQuery,
         eventCategory: analysis.eventCategory,
         newsArticles: formattedNews,
       });
+      console.log(`[Bullish Analysis] AI agent returned content.`);
 
+      console.log(`[Bullish Analysis] Creating report for analysisId: ${analysisId}`);
       await storage.createReport({
         analysisId,
         agentType: 'bullish',
         content,
         metadata: { timestamp: new Date().toISOString() },
       });
+      console.log(`[Bullish Analysis] Report created.`);
 
       await this.updateAgentStatus(analysisId, 'bullish', 'completed', 100, 'Bullish analysis complete');
+      console.log(`[Bullish Analysis] Status updated to completed.`);
     } catch (error) {
+      console.error(`[Bullish Analysis] Error during bullish analysis for analysisId ${analysisId}:`, error);
       await this.updateAgentStatus(analysisId, 'bullish', 'failed', 0, `Error: ${error instanceof Error ? error.message : 'Unknown error'}`);
       throw error;
     }
@@ -220,7 +246,19 @@ Provide your final trading recommendation following the required JSON format.`,
       const analysis = await storage.getAnalysis(analysisId);
       if (!analysis) throw new Error('Analysis not found');
 
-      const newsArticles = await storage.getNewsArticlesByAnalysisId(analysisId);
+      const newsArticles = await newsService.searchForexNews({
+        currencyPair: analysis.currencyPair,
+        query: analysis.searchQuery,
+        timeRange: analysis.timeRange,
+        sources: analysis.newsSources,
+        pageSize: 10,
+      });
+
+      // Associate news articles with the analysis
+      for (const article of newsArticles) {
+        await storage.updateNewsArticle(article.id, { analysisId });
+      }
+      
       const formattedNews = this.formatNewsForPrompt(newsArticles);
 
       await this.updateAgentStatus(analysisId, 'bearish', 'processing', 50, 'Analyzing bearish factors...');
@@ -332,19 +370,18 @@ Provide your final trading recommendation following the required JSON format.`,
       userPrompt = userPrompt.replace(new RegExp(`{${key}}`, 'g'), value);
     });
 
-    const model = this.geminiAI.getGenerativeModel({
-      model: "gemini-1.5-pro",
-      systemInstruction: template.systemPrompt,
-      generationConfig: {
-        responseMimeType: "application/json",
-        maxOutputTokens: template.maxTokens,
-        temperature: 0.7,
-      },
+    const completion = await this.openai.chat.completions.create({
+      model: "gpt-4o",
+      messages: [
+        { role: "system", content: template.systemPrompt },
+        { role: "user", content: userPrompt },
+      ],
+      max_tokens: template.maxTokens,
+      temperature: 0.7,
+      response_format: { type: "json_object" },
     });
 
-    const response = await model.generateContent(userPrompt);
-    
-    const content = response.response.text();
+    const content = completion.choices[0].message.content;
     if (!content) {
       throw new Error(`No response from ${agentType} agent`);
     }
@@ -359,7 +396,7 @@ Source: ${article.source}
 Published: ${article.publishedAt}
 Sentiment: ${article.sentiment}
 Impact: ${article.impact}
-Content: ${article.content.substring(0, 500)}...
+Content: ${article.content.substring(0, 250)}...
 URL: ${article.url}
 ---`
     ).join('\n\n');
@@ -368,6 +405,8 @@ URL: ${article.url}
   private async updateAgentStatus(analysisId: number, agentType: string, status: string, progress?: number, message?: string): Promise<void> {
     await storage.updateAgentStatus(analysisId, agentType, status, progress, message);
   }
+
+  
 
   async runFullWorkflow(analysisId: number): Promise<void> {
     try {
@@ -383,6 +422,8 @@ URL: ${article.url}
       }
 
       await storage.updateAnalysisStatus(analysisId, 'processing');
+
+      
 
       // Run agents sequentially
       await this.processBullishAnalysis(analysisId);

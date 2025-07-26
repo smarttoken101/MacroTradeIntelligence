@@ -99,6 +99,26 @@ export class ReportService {
     return await storage.getAllAnalyses();
   }
 
+  async getUnsavedAnalyses(userId: string): Promise<Analysis[]> {
+    return await storage.getUnsavedAnalyses(userId);
+  }
+
+  async getSavedAnalyses(userId: string): Promise<Analysis[]> {
+    return await storage.getSavedAnalyses(userId);
+  }
+
+  async getSavedAnalysesCount(userId: string): Promise<number> {
+    return await storage.getSavedAnalysesCount(userId);
+  }
+
+  async saveAnalysis(analysisId: number, userId: string): Promise<void> {
+    await storage.updateAnalysis(analysisId, { isSaved: true, userId });
+  }
+
+  async unsaveAnalysis(analysisId: number, userId: string): Promise<void> {
+    await storage.updateAnalysis(analysisId, { isSaved: false, userId });
+  }
+
   async exportAnalysisToMarkdown(analysisId: number): Promise<string> {
     const result = await this.getAnalysisResult(analysisId);
     if (!result) throw new Error('Analysis not found');

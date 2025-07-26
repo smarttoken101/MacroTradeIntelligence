@@ -34,9 +34,10 @@ type SearchFormData = z.infer<typeof searchFormSchema>;
 
 interface SearchFormProps {
   onAnalysisCreated: (analysisId: number) => void;
+  userId: string | undefined;
 }
 
-export default function SearchForm({ onAnalysisCreated }: SearchFormProps) {
+export default function SearchForm({ onAnalysisCreated, userId }: SearchFormProps) {
   const { toast } = useToast();
   
   const form = useForm<SearchFormData>({
@@ -53,7 +54,7 @@ export default function SearchForm({ onAnalysisCreated }: SearchFormProps) {
 
   const createAnalysisMutation = useMutation({
     mutationFn: async (data: SearchFormData) => {
-      const response = await apiRequest('POST', '/api/analysis', data);
+      const response = await apiRequest('POST', '/api/analysis', { ...data, userId });
       return await response.json();
     },
     onSuccess: (result) => {

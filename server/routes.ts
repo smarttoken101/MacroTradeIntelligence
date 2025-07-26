@@ -5,16 +5,24 @@ import { newsService } from "./services/newsService";
 import { agentService } from "./services/agentService";
 import { reportService } from "./services/reportService";
 import { insertAnalysisSchema } from "@shared/schema";
+import authRoutes from "./routes/auth";
 // import { WebSocketServer } from 'ws';
 
 export async function registerRoutes(app: Express): Promise<Server> {
+  // Register auth routes
+  app.use("/api/auth", authRoutes);
+  
   // Start new analysis
   app.post("/api/analysis", async (req, res) => {
     try {
+      if (!req.auth.userId) {
+        return res.status(401).json({ success: false, message: "Not authenticated" });
+      }
       const validatedData = insertAnalysisSchema.parse(req.body);
+      const userId = req.auth.userId;
       
       // Create analysis record
-      const analysis = await storage.createAnalysis(validatedData);
+      const analysis = await storage.createAnalysis({ ...validatedData, userId });
       
       // Start the analysis workflow asynchronously
       processAnalysisWorkflow(analysis.id).catch(error => {
@@ -51,16 +59,82 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Get all analyses
+  // Get all analyses (that are not saved)
   app.get("/api/analyses", async (req, res) => {
     try {
-      const analyses = await reportService.getAllAnalyses();
+      if (!req.auth.userId) {
+        return res.status(401).json({ success: false, message: "Not authenticated" });
+      }
+      const userId = req.auth.userId;
+      const analyses = await reportService.getUnsavedAnalyses(userId);
       res.json({ success: true, data: analyses });
     } catch (error) {
       console.error('Error fetching analyses:', error);
-      res.status(500).json({ 
-        success: false, 
-        message: error instanceof Error ? error.message : 'Failed to fetch analyses' 
+      res.status(500).json({
+        success: false,
+        message: error instanceof Error ? error.message : 'Failed to fetch analyses'
+      });
+    }
+  });
+
+  // Get all saved analyses for a user
+  app.get("/api/analyses/saved", async (req, res) => {
+    try {
+      if (!req.auth.userId) {
+        return res.status(401).json({ success: false, message: "Not authenticated" });
+      }
+      const userId = req.auth.userId;
+      const analyses = await reportService.getSavedAnalyses(userId);
+      res.json({ success: true, data: analyses });
+    } catch (error) {
+      console.error('Error fetching saved analyses:', error);
+      res.status(500).json({
+        success: false,
+        message: error instanceof Error ? error.message : 'Failed to fetch saved analyses'
+      });
+    }
+  });
+
+  // Save an analysis
+  app.post("/api/analysis/:id/save", async (req, res) => {
+    try {
+      if (!req.auth.userId) {
+        return res.status(401).json({ success: false, message: "Not authenticated" });
+      }
+      const analysisId = parseInt(req.params.id);
+      const userId = req.auth.userId;
+
+      const savedCount = await reportService.getSavedAnalysesCount(userId);
+      if (savedCount >= 10) {
+        return res.status(400).json({ success: false, message: 'You can only save up to 10 reports.' });
+      }
+
+      await reportService.saveAnalysis(analysisId, userId);
+      res.json({ success: true });
+    } catch (error) {
+      console.error('Error saving analysis:', error);
+      res.status(500).json({
+        success: false,
+        message: error instanceof Error ? error.message : 'Failed to save analysis'
+      });
+    }
+  });
+
+  // Unsave an analysis
+  app.delete("/api/analysis/:id/save", async (req, res) => {
+    try {
+      if (!req.auth.userId) {
+        return res.status(401).json({ success: false, message: "Not authenticated" });
+      }
+      const analysisId = parseInt(req.params.id);
+      const userId = req.auth.userId;
+      await reportService.unsaveAnalysis(analysisId, userId);
+      res.json({ success: true });
+    } catch (error) {
+      console.error('Error unsaving analysis:', error);
+      res.status(500).json({
+        success: false,
+        message: error instanceof Error ? error.message : 'Failed to unsave analysis'
       });
     }
   });
@@ -111,40 +185,7 @@ async function processAnalysisWorkflow(analysisId: number) {
     const analysis = await storage.getAnalysis(analysisId);
     if (!analysis) throw new Error('Analysis not found');
 
-    // Step 1: Fetch and analyze news
-    broadcastStatusUpdate(analysisId, { type: 'workflow', status: 'fetching_news', message: 'Collecting news articles...' });
-    
-    const articles = await newsService.searchForexNews({
-      query: analysis.eventCategory === 'All' ? '' : analysis.searchQuery,
-      currencyPair: analysis.currencyPair,
-      timeRange: analysis.timeRange,
-      sources: analysis.newsSources,
-      pageSize: 20,
-    });
-
-    const analyzedArticles = await newsService.analyzeSentiment(articles);
-    
-    // Store news articles
-    for (const article of analyzedArticles) {
-      await storage.createNewsArticle({
-        analysisId,
-        title: article.title,
-        content: article.content,
-        source: article.source,
-        publishedAt: article.publishedAt,
-        url: article.url,
-        sentiment: article.sentiment,
-        impact: article.impact,
-      });
-    }
-
-    broadcastStatusUpdate(analysisId, { 
-      type: 'workflow', 
-      status: 'news_complete', 
-      message: `Collected ${analyzedArticles.length} articles` 
-    });
-
-    // Step 2: Run AI agent workflow
+    // Step 1: Run AI agent workflow
     await agentService.runFullWorkflow(analysisId);
 
     broadcastStatusUpdate(analysisId, { 

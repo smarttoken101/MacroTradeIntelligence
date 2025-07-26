@@ -1,0 +1,29 @@
+services:
+  postgres:
+    image: postgres:15
+    container_name: macrotrade_postgres
+    environment:
+      POSTGRES_DB: macrotrade_intelligence
+      POSTGRES_USER: macrotrade_user
+      POSTGRES_PASSWORD: macrotrade_password
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    restart: unless-stopped
+
+  neo4j:
+    image: neo4j:latest
+    container_name: macrotrade_neo4j
+    environment:
+      NEO4J_AUTH: none
+    ports:
+      - "7474:7474"
+      - "7687:7687"
+    volumes:
+      - neo4j_data:/data
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  neo4j_data:

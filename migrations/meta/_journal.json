@@ -1,0 +1,27 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1753517871131,
+      "tag": "0000_silky_lethal_legion",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1753520864468,
+      "tag": "0001_public_dagger",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1753520961939,
+      "tag": "0002_wakeful_scarecrow",
+      "breakpoints": true
+    }
+  ]
+}

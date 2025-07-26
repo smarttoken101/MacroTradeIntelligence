@@ -1,18 +1,37 @@
 import { useState, useEffect } from 'react';
 import { useLocation } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
+import { useUser, useClerk } from '@clerk/clerk-react';
 import SearchForm from '@/components/SearchForm';
 import WorkflowProgress from '@/components/WorkflowProgress';
 import ResultsTabs from '@/components/ResultsTabs';
 import AgentStatus from '@/components/AgentStatus';
 import { Button } from '@/components/ui/button';
-import { ChartLine, Plus, User, Search, Bot, FileText, History } from 'lucide-react';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { ChartLine, Plus, User, Search, Bot, FileText, History, LogOut, Save, Trash2 } from 'lucide-react';
+import { useToast } from '@/hooks/use-toast';
+
+interface AnalysisSummary {
+  id: number;
+  currencyPair: string;
+  searchQuery: string | null;
+  eventCategory: string | null;
+  isSaved: boolean;
+}
+
+interface AnalysisDetail {
+  analysis: any;
+  agentStatuses: any[];
+}
 
 export default function Dashboard() {
+  const { user } = useUser();
+  const { signOut } = useClerk();
   const [location, navigate] = useLocation();
   const [currentAnalysisId, setCurrentAnalysisId] = useState<number | null>(null);
   const [activeTab, setActiveTab] = useState('news');
   const [showNewAnalysis, setShowNewAnalysis] = useState(true);
+  const { toast } = useToast();
 
   // Extract analysis ID from URL
   useEffect(() => {
@@ -21,20 +40,23 @@ export default function Dashboard() {
       const analysisId = parseInt(match[1]);
       setCurrentAnalysisId(analysisId);
       setShowNewAnalysis(false);
-      // console.log('URL changed, setting analysis ID:', analysisId);
-    } else {
+    } else if (location === '/dashboard') {
       setCurrentAnalysisId(null);
       setShowNewAnalysis(true);
-      // console.log('URL changed, showing new analysis form');
     }
   }, [location]);
 
-  const { data: analyses } = useQuery({
+  const { data: savedAnalyses, refetch: refetchSavedAnalyses } = useQuery<{ data: AnalysisSummary[] }>({
+    queryKey: ['/api/analyses/saved'],
+    enabled: true,
+  });
+
+  const { data: recentAnalyses, refetch: refetchRecentAnalyses } = useQuery<{ data: AnalysisSummary[] }>({
     queryKey: ['/api/analyses'],
     enabled: true,
   });
 
-  const { data: currentAnalysis, isLoading, error } = useQuery({
+  const { data: currentAnalysis, isLoading, error } = useQuery<{ data: AnalysisDetail }>({
     queryKey: [`/api/analysis/${currentAnalysisId}`],
     enabled: !!currentAnalysisId,
     refetchInterval: currentAnalysisId ? 5000 : false, // Poll every 5 seconds for active analysis
@@ -48,21 +70,56 @@ export default function Dashboard() {
   const handleNewAnalysis = () => {
     setShowNewAnalysis(true);
     setCurrentAnalysisId(null);
-    navigate('/');
+    navigate('/dashboard');
   };
 
   const handleAnalysisCreated = (analysisId: number) => {
-    setCurrentAnalysisId(analysisId);
     setShowNewAnalysis(false);
+    setCurrentAnalysisId(analysisId);
     setActiveTab('news');
     navigate(`/analysis/${analysisId}`);
   };
 
+  const handleLogout = async () => {
+    await signOut();
+    navigate('/');
+  };
+
   const handleSelectAnalysis = (analysisId: number) => {
-    setCurrentAnalysisId(analysisId);
     setShowNewAnalysis(false);
+    setCurrentAnalysisId(analysisId);
     setActiveTab('news');
     navigate(`/analysis/${analysisId}`);
+  };
+
+  const handleSave = async (analysisId: number) => {
+    try {
+      const token = localStorage.getItem('token');
+      await fetch(`/api/analysis/${analysisId}/save`, {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      toast({ title: "Report saved" });
+      refetchSavedAnalyses();
+      refetchRecentAnalyses();
+    } catch (error) {
+      toast({ title: "Error saving report", description: "You may have reached the limit of 10 saved reports.", variant: "destructive" });
+    }
+  };
+
+  const handleUnsave = async (analysisId: number) => {
+    try {
+      const token = localStorage.getItem('token');
+      await fetch(`/api/analysis/${analysisId}/save`, {
+        method: 'DELETE',
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      toast({ title: "Report unsaved" });
+      refetchSavedAnalyses();
+      refetchRecentAnalyses();
+    } catch (error) {
+      toast({ title: "Error unsaving report", variant: "destructive" });
+    }
   };
 
   return (
@@ -88,9 +145,19 @@ export default function Dashboard() {
                 <Plus className="mr-2 h-4 w-4" />
                 New Analysis
               </Button>
-              <div className="w-8 h-8 bg-gray-300 rounded-full flex items-center justify-center">
-                <User className="h-4 w-4 text-gray-600" />
-              </div>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="ghost" className="w-8 h-8 rounded-full">
+                    <User className="h-4 w-4" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onClick={handleLogout}>
+                    <LogOut className="mr-2 h-4 w-4" />
+                    <span>Logout</span>
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
           </div>
         </div>
@@ -143,12 +210,35 @@ export default function Dashboard() {
               </button>
             </nav>
 
+            {/* Saved Reports */}
+            {savedAnalyses?.data && savedAnalyses.data.length > 0 && (
+              <div className="mt-6 pt-6 border-t border-gray-200">
+                <h3 className="text-sm font-medium text-gray-900 mb-3">Saved Reports</h3>
+                <div className="space-y-2">
+                  {savedAnalyses.data.map((analysis: any) => (
+                    <button
+                      key={analysis.id}
+                      onClick={() => handleSelectAnalysis(analysis.id)}
+                      className={`w-full text-left px-2 py-1 text-xs rounded hover:bg-gray-100 ${
+                        currentAnalysisId === analysis.id ? 'bg-blue-50 text-primary' : 'text-gray-600'
+                      }`}
+                    >
+                      <div className="font-medium">{analysis.currencyPair}</div>
+                      <div className="text-gray-500 truncate">
+                        {analysis.searchQuery || analysis.eventCategory}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {/* Recent Analyses */}
-            {analyses?.data && analyses.data.length > 0 && (
+            {recentAnalyses?.data && recentAnalyses.data.length > 0 && (
               <div className="mt-6 pt-6 border-t border-gray-200">
                 <h3 className="text-sm font-medium text-gray-900 mb-3">Recent Analyses</h3>
                 <div className="space-y-2">
-                  {analyses.data.slice(0, 5).map((analysis: any) => (
+                  {recentAnalyses.data.slice(0, 5).map((analysis: any) => (
                     <button
                       key={analysis.id}
                       onClick={() => handleSelectAnalysis(analysis.id)}
@@ -177,13 +267,28 @@ export default function Dashboard() {
         <main className="flex-1 overflow-y-auto">
           <div className="max-w-6xl mx-auto p-6">
             {showNewAnalysis ? (
-              <SearchForm onAnalysisCreated={handleAnalysisCreated} />
+              <SearchForm onAnalysisCreated={handleAnalysisCreated} userId={user?.id} />
             ) : currentAnalysisId && currentAnalysis?.data ? (
               <div className="space-y-8">
-                <WorkflowProgress 
-                  analysis={currentAnalysis.data.analysis}
-                  agentStatuses={currentAnalysis.data.agentStatuses || []}
-                />
+                <div className="flex justify-between items-center">
+                  <WorkflowProgress 
+                    analysis={currentAnalysis.data.analysis}
+                    agentStatuses={currentAnalysis.data.agentStatuses || []}
+                  />
+                  <div>
+                    {currentAnalysis.data.analysis.isSaved ? (
+                      <Button onClick={() => handleUnsave(currentAnalysis.data.analysis.id)} variant="outline">
+                        <Trash2 className="mr-2 h-4 w-4" />
+                        Unsave Report
+                      </Button>
+                    ) : (
+                      <Button onClick={() => handleSave(currentAnalysis.data.analysis.id)}>
+                        <Save className="mr-2 h-4 w-4" />
+                        Save Report
+                      </Button>
+                    )}
+                  </div>
+                </div>
                 <ResultsTabs 
                   analysisResult={currentAnalysis.data}
                   isLoading={isLoading}
